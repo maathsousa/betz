@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { Icon } from "./Icons";
 
 const items = [
-  { href: "/", label: "Jogos", icon: "jogos" },
-  { href: "/apostas", label: "Minhas apostas", short: "Apostas", icon: "apostas" },
+  { href: "/", label: "Bolões", icon: "jogos" },
+  { href: "/apostas", label: "Meus bilhetes", short: "Bilhetes", icon: "apostas" },
   { href: "/ranking", label: "Ranking", icon: "ranking" },
   { href: "/perfil", label: "Meu perfil", short: "Perfil", icon: "perfil" },
 ];

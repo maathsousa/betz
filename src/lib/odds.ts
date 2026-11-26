@@ -245,22 +245,6 @@ export function buildMarkets(
   return out;
 }
 
-/** Ajuste pelo volume: o lado mais apostado paga um pouco menos (até ±15%). */
-export function adjustByVolume(sels: Pick<Selection, "id" | "base_odd">[], stakeBySel: Map<string, number>, betCount: number) {
-  const result = new Map<string, number>();
-  const total = sels.reduce((a, s) => a + (stakeBySel.get(s.id) ?? 0), 0);
-  const implied = sels.map((s) => 1 / s.base_odd);
-  const impliedSum = implied.reduce((a, b) => a + b, 0);
-  sels.forEach((s, i) => {
-    if (betCount < 3 || total <= 0) return result.set(s.id, s.base_odd);
-    const share = (stakeBySel.get(s.id) ?? 0) / total;
-    const fair = implied[i] / impliedSum;
-    const factor = Math.max(0.85, Math.min(1.15, 1 - 0.6 * (share - fair)));
-    result.set(s.id, Math.max(1.01, round2(s.base_odd * factor)));
-  });
-  return result;
-}
-
 /** Decide se uma seleção ganhou, dado o resultado lançado pelo admin. */
 export function outcomeFor(
   market: Pick<Market, "kind" | "line">,
@@ -299,50 +283,90 @@ export function outcomeFor(
   }
 }
 
-/* ------------------------- pote ------------------------- */
+/* ------------------------- bolão ------------------------- */
 
 export type Outcome = "won" | "lost" | "void" | null;
 
-export interface PoolTicket {
+/**
+ * Pontos de um palpite: 10 dividido pela chance de acontecer (sem margem).
+ * Favorito com 55% vale 18; zebra com 5% vale 200. Fica entre 10 e 300.
+ */
+export function toPoints(p: number) {
+  if (!(p > 0)) return 300;
+  return Math.max(10, Math.min(300, Math.round(10 / p)));
+}
+
+/** Converte as odds justas do motor (margem 1) em pontos. */
+export const oddToPoints = (fairOdd: number) => toPoints(1 / fairOdd);
+
+/** Divisão do pote: 80% para o 1º, 15% para o 2º e 5% de consolação para o último. */
+export const PRIZES = { first: 0.8, second: 0.15, last: 0.05 } as const;
+
+export interface BolaoEntry {
   id: string;
   stake: number;
-  legs: { odd: number; outcome: Outcome }[];
+  score: number;
 }
 
-/** Peso de um bilhete no rateio: valor apostado x odd das seleções que acertaram. */
-export const ticketWeight = (stake: number, legs: { odd: number; outcome: Outcome }[]) =>
-  stake * legs.reduce((a, l) => a * (l.outcome === "won" ? l.odd : 1), 1);
+export type Place = "first" | "second" | "last" | null;
+
+export interface BolaoResult {
+  status: "won" | "lost" | "void";
+  payout: number;
+  /** Posição na classificação (empatados dividem a mesma). */
+  pos: number;
+  place: Place;
+}
 
 /**
- * Rateio do pote de um jogo. Tudo o que foi apostado no jogo vira um pote só, e ele é
- * dividido entre os bilhetes que acertaram, na proporção valor x odd. Nunca sai mais do
- * que entrou. Se ninguém acertar, todo mundo recebe o valor de volta.
+ * Regras do bolão, aplicadas a um jogo:
+ * - O pote é a soma das entradas. 1º leva 80%, 2º leva 15%, o último leva 5% (consolação).
+ * - Empatados ocupam as posições juntos e dividem igualmente a soma dos prêmios dessas posições.
+ * - 1º e 2º só vão para quem fez ponto. Se o 2º lugar tiver 0 ponto, os 15% vão para o 1º.
+ * - Ninguém fez ponto, ou só uma pessoa jogou: todo mundo recebe a entrada de volta.
+ * - Com 2 pessoas, o 2º também é o último e leva 15% + 5%.
  */
-export function splitPool(tickets: PoolTicket[]) {
-  const out = new Map<string, { status: "won" | "lost" | "void"; payout: number }>();
-  const live: PoolTicket[] = [];
-  for (const t of tickets) {
-    // tudo anulado: devolve e tira do pote
-    if (t.legs.every((l) => l.outcome === "void")) out.set(t.id, { status: "void", payout: t.stake });
-    else live.push(t);
+export function bolaoSplit(entries: BolaoEntry[]): Map<string, BolaoResult> {
+  const out = new Map<string, BolaoResult>();
+  const n = entries.length;
+  if (n <= 1 || entries.every((e) => e.score <= 0)) {
+    for (const e of entries) out.set(e.id, { status: "void", payout: e.stake, pos: 1, place: null });
+    return out;
   }
-  const pot = live.reduce((a, t) => a + t.stake, 0);
-  const winners = live.filter((t) => !t.legs.some((l) => l.outcome === "lost") && t.legs.some((l) => l.outcome === "won"));
-  const W = winners.reduce((a, t) => a + ticketWeight(t.stake, t.legs), 0);
-  for (const t of live) {
-    if (!winners.length || W <= 0) out.set(t.id, { status: "void", payout: t.stake });
-    else if (winners.includes(t)) out.set(t.id, { status: "won", payout: round2((pot * ticketWeight(t.stake, t.legs)) / W) });
-    else out.set(t.id, { status: "lost", payout: 0 });
+  const pot = entries.reduce((a, e) => a + e.stake, 0);
+  const sorted = [...entries].sort((a, b) => b.score - a.score);
+
+  // porcentagem de cada posição (índice 0 = 1º lugar)
+  const pct = new Array(n).fill(0);
+  pct[0] += PRIZES.first;
+  if (sorted[1].score > 0) pct[1] += PRIZES.second;
+  else pct[0] += PRIZES.second;
+  pct[n - 1] += PRIZES.last;
+
+  // grupos de empate
+  const groups: BolaoEntry[][] = [];
+  for (const e of sorted) {
+    const g = groups[groups.length - 1];
+    if (g && g[0].score === e.score) g.push(e);
+    else groups.push([e]);
   }
+  let idx = 0;
+  let paid = 0;
+  const payouts: { e: BolaoEntry; v: number; pos: number; place: Place }[] = [];
+  for (const g of groups) {
+    const share = pct.slice(idx, idx + g.length).reduce((a, b) => a + b, 0);
+    const each = Math.floor(((pot * share) / g.length) * 100) / 100;
+    const place: Place =
+      idx === 0 ? "first" : idx === 1 && g[0].score > 0 ? "second" : idx + g.length === n ? "last" : null;
+    for (const e of g) {
+      payouts.push({ e, v: each, pos: idx + 1, place: each > 0 ? place : null });
+      paid += each;
+    }
+    idx += g.length;
+  }
+  // centavos que sobraram do arredondamento vão para o 1º
+  const rest = Math.round((pot - paid) * 100) / 100;
+  if (rest > 0) payouts[0].v = Math.round((payouts[0].v + rest) * 100) / 100;
+  for (const p of payouts) out.set(p.e.id, { status: p.v > 0 ? "won" : "lost", payout: p.v, pos: p.pos, place: p.place });
   return out;
-}
-
-/**
- * Prêmio máximo hoje: o que o bilhete leva se acertar e só dividir com quem
- * certamente acerta junto (bilhetes cujas escolhas estão todas dentro das dele).
- */
-export function maxPrize(pot: number, stake: number, odd: number, sureWeights: number) {
-  const w = stake * odd;
-  if (w <= 0) return 0;
-  return round2((pot * w) / (w + sureWeights));
 }

@@ -16,23 +16,17 @@ function Msg({ state }: { state: FormState }) {
   return null;
 }
 
-export function SettingsForm({ values }: { values: { access_code: string; min_stake: number; max_stake: number } }) {
+export function SettingsForm({ values }: { values: { min_stake: number } }) {
   const [state, action, pending] = useActionState(saveSettings, undefined);
   return (
     <form action={action} className="stack" style={{ gap: 14 }}>
-      <div className="form-grid cols-2">
-        <label className="field">
-          <span>Aposta mínima (R$)</span>
-          <input className="input" name="min_stake" inputMode="decimal" defaultValue={values.min_stake} required />
-        </label>
-        <label className="field">
-          <span>Limite por aposta (R$)</span>
-          <input className="input" name="max_stake" inputMode="decimal" defaultValue={values.max_stake} required />
-          <small>Vale para todos os jogos, a menos que o jogo tenha um limite próprio.</small>
-        </label>
-      </div>
+      <label className="field" style={{ maxWidth: 260 }}>
+        <span>Valor da entrada no bolão (R$)</span>
+        <input className="input num" style={{ fontSize: 24, fontWeight: 800 }} name="entry" inputMode="decimal" defaultValue={values.min_stake} required />
+        <small>Todo mundo paga o mesmo para entrar em cada bolão. Quem já entrou continua com o valor que pagou.</small>
+      </label>
       <Msg state={state} />
-      <div><button className="btn" disabled={pending}>Salvar configurações</button></div>
+      <div><button className="btn" disabled={pending}>Salvar</button></div>
     </form>
   );
 }

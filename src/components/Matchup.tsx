@@ -1,33 +1,9 @@
 import Link from "next/link";
 import type { EventView } from "@/lib/data";
-import type { Market, Selection } from "@/lib/types";
 import { fmtDate, money } from "@/lib/format";
 import { Avatar } from "./Avatar";
 import { Countdown } from "./Countdown";
 import { SportIcon } from "./Icons";
-import { OddButton, type SlipLeg } from "./Slip";
-
-export function toLeg(v: EventView, m: Market, sel: Selection, maxStake: number): SlipLeg {
-  return {
-    selectionId: sel.id,
-    eventId: v.event.id,
-    marketId: m.id,
-    label: sel.label,
-    marketLabel: m.label,
-    eventTitle: v.event.title,
-    odd: sel.odd,
-    maxStake: v.event.max_stake ?? maxStake,
-  };
-}
-
-/** Rótulo curto para o botão de odd embaixo do confronto. */
-function shortLabel(v: EventView, key: string, label: string) {
-  if (key === "draw") return "Empate";
-  const i = v.sides.findIndex((x) => x.id === key);
-  const side = v.sides[i];
-  if (!side || side.people.length <= 1 || v.sides.length !== 2) return label;
-  return i === 0 ? "Time A" : "Time B";
-}
 
 export function StatusTag({ v }: { v: EventView }) {
   const e = v.event;
@@ -92,52 +68,3 @@ export function Fighters({ v, big = false }: { v: EventView; big?: boolean }) {
   );
 }
 
-export function MatchupCard({ v, maxStake }: { v: EventView; maxStake: number }) {
-  const winner = v.markets.find((m) => m.kind === "winner");
-  const style = { "--sport": v.sport?.color } as React.CSSProperties;
-  const score = scoreText(v);
-  const extra = v.markets.length - 1;
-  return (
-    <article className="matchup cut" style={style}>
-      <Link href={`/evento/${v.event.id}`} style={{ display: "block" }}>
-        <div className="matchup-head">
-          <span className="sport-tag">
-            <SportIcon name={v.sport?.icon ?? "outro"} />
-            {v.sport?.name}
-          </span>
-          <StatusTag v={v} />
-        </div>
-        <div className="matchup-head" style={{ paddingTop: 6 }}>
-          <span className="muted small">{fmtDate(v.event.starts_at)}{v.event.location ? `, ${v.event.location}` : ""}</span>
-          {score ? (
-            <span className="num" style={{ fontWeight: 900, fontSize: 18 }}>{score}</span>
-          ) : v.pool > 0 ? (
-            <span className="small" style={{ fontWeight: 700 }}>Pote <span className="num">{money(v.pool)}</span></span>
-          ) : null}
-        </div>
-        <Fighters v={v} />
-      </Link>
-      {winner && v.sides.length <= 3 && (
-        <div className="odds-row">
-          {winner.selections.map((sel) => (
-            <OddButton
-              key={sel.id}
-              leg={toLeg(v, winner, sel, maxStake)}
-              disabled={!v.isOpen}
-              outcome={sel.outcome}
-              baseOdd={sel.base_odd}
-              display={shortLabel(v, sel.key, sel.label)}
-            />
-          ))}
-        </div>
-      )}
-      {(extra > 0 || v.sides.length > 3) && (
-        <div style={{ padding: "0 18px 16px", marginTop: winner && v.sides.length <= 3 ? -6 : 0 }}>
-          <Link className="link small" href={`/evento/${v.event.id}`}>
-            {v.sides.length > 3 ? "Ver odds de todos os competidores" : `Mais ${extra} ${extra === 1 ? "mercado" : "mercados"}: placar, totais e mais`}
-          </Link>
-        </div>
-      )}
-    </article>
-  );
-}

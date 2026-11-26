@@ -2,6 +2,8 @@ const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" 
 const odd = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const money = (n: number) => brl.format(n);
+/** Sem centavos quando o valor é redondo: R$ 200 em vez de R$ 200,00. */
+export const moneyShort = (n: number) => (Number.isInteger(n) ? `R$ ${n.toLocaleString("pt-BR")}` : brl.format(n));
 export const fmtOdd = (n: number) => odd.format(n);
 export const signedMoney = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "") + brl.format(Math.abs(n));
 

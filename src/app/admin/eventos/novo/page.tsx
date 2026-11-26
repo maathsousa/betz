@@ -1,7 +1,7 @@
 import { EventCreator } from "@/components/admin/EventCreator";
 import { ovrOf, snapshot } from "@/lib/data";
 
-export const metadata = { title: "Novo jogo | Betz" };
+export const metadata = { title: "Novo bolão | Betz" };
 
 export default async function Page() {
   const s = await snapshot();
@@ -20,8 +20,8 @@ export default async function Page() {
     <>
       <div className="page-head">
         <div>
-          <h1>Novo jogo</h1>
-          <p className="muted">O jogo nasce como rascunho. Você confere as odds e só depois publica.</p>
+          <h1>Novo bolão</h1>
+          <p className="muted">O bolão nasce como rascunho. Você confere os pontos e só depois publica.</p>
         </div>
       </div>
       <EventCreator

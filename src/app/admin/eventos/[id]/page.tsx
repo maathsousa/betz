@@ -5,7 +5,8 @@ import { Fighters, StatusTag, scoreText } from "@/components/Matchup";
 import { SportIcon } from "@/components/Icons";
 import { cancel, deleteCustomMarket, deleteEvent, publishEvent, regenerateOdds, unpublishEvent } from "../../actions";
 import { eventView, snapshot } from "@/lib/data";
-import { fmtOdd, isoToBrInput, money } from "@/lib/format";
+import { isoToBrInput, money } from "@/lib/format";
+import { PotBoard } from "@/components/Bolao";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -47,9 +48,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </div>
       </div>
 
-      <section className="matchup cut" style={{ "--sport": sport.color, marginBottom: 20 } as React.CSSProperties}>
+      <section className="matchup cut" style={{ "--sport": sport.color } as React.CSSProperties}>
         <Fighters v={v} />
       </section>
+      <div style={{ marginBottom: 20 }}>
+        <PotBoard v={v} />
+      </div>
 
       {!finished && e.status === "open" && (
         <section className="panel cut" style={{ marginBottom: 20 }}>
@@ -63,7 +67,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             customMarkets={custom.map((m) => ({ id: m.id, label: m.label, selections: m.selections.map(({ id, label }) => ({ id, label })) }))}
           />
           <p className="small muted" style={{ marginTop: 12 }}>
-            Pote de {money(v.pool)}. Ele é dividido entre os bilhetes que acertarem tudo, na proporção valor x odd. Se ninguém acertar, todo mundo recebe de volta.
+            Pote de {money(v.pool)}: 80% para o 1º, 15% para o 2º e 5% para o último. Empate divide; se ninguém fizer ponto, a entrada volta para todos.
           </p>
         </section>
       )}
@@ -71,15 +75,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <div className="grid-2" style={{ alignItems: "start" }}>
         <section className="panel cut">
           <div className="row between" style={{ marginBottom: 14 }}>
-            <h2 style={{ margin: 0 }}>Odds</h2>
+            <h2 style={{ margin: 0 }}>Pontos de cada palpite</h2>
             {!hasBets && !finished && (
-              <ConfirmButton action={regen} label="Recalcular pelo overall" confirm="Recalcular todas as odds a partir do overall atual? Suas edições manuais serão perdidas." />
+              <ConfirmButton action={regen} label="Recalcular pelo overall" confirm="Recalcular os pontos a partir do overall atual? Suas edições manuais serão perdidas." />
             )}
           </div>
           <p className="small muted" style={{ marginBottom: 14 }}>
             {finished
               ? "Jogo encerrado."
-              : "Edite à vontade. Depois de publicado, a odd ainda se mexe até 15% conforme o volume apostado."}
+              : "Sugeridos pelo overall: favorito vale pouco, zebra vale muito. Mudar os pontos vale para todas as cartelas, inclusive as já feitas."}
           </p>
           <OddsEditor
             eventId={e.id}
@@ -91,9 +95,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <div className="stack">
           {!finished && (
             <section className="panel cut">
-              <h2>Mercados extras</h2>
+              <h2>Perguntas extras</h2>
               <p className="small muted" style={{ marginTop: -6, marginBottom: 14 }}>
-                Crie perguntas próprias para apostar, como melhor pace, quem faz mais pontos ou quem chega por último.
+                Crie perguntas próprias para a cartela, como melhor pace, quem faz mais pontos ou quem chega por último.
               </p>
               {custom.length > 0 && (
                 <div className="stack" style={{ gap: 8, marginBottom: 16 }}>
@@ -124,7 +128,6 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   location: e.location ?? "",
                   starts_at: isoToBrInput(e.starts_at),
                   closes_at: isoToBrInput(e.closes_at),
-                  max_stake: e.max_stake ? String(e.max_stake) : "",
                 }}
               />
             </section>
@@ -132,32 +135,37 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
           <section className="panel cut">
             <div className="row between" style={{ marginBottom: 14 }}>
-              <h2 style={{ margin: 0 }}>Apostas</h2>
+              <h2 style={{ margin: 0 }}>Cartelas</h2>
               <span className="num" style={{ fontSize: 22, fontWeight: 900 }}>{money(v.pool)}</span>
             </div>
-            {v.bets.length === 0 ? (
-              <p className="muted small">Ninguém apostou ainda.</p>
+            {v.board.length === 0 ? (
+              <p className="muted small">Ninguém entrou ainda.</p>
             ) : (
               <div className="table-scroll">
                 <table className="table">
-                  <thead><tr><th>Quem</th><th>Em</th><th className="r">Odd</th><th className="r">Valor</th></tr></thead>
+                  <thead><tr><th>Quem</th><th>Palpites</th><th className="r">Pontos</th><th className="r">Prêmio</th></tr></thead>
                   <tbody>
-                    {v.bets.map(({ legs, ticket, user, prize }) => (
-                      <tr key={ticket.id}>
-                        <td>{user?.name ?? "Removido"}</td>
+                    {v.board.map((r) => (
+                      <tr key={r.ticket.id}>
                         <td>
-                          {legs.map((l) => (
-                            <div key={l.id}>
+                          {r.pos ? `${r.pos}º ` : ""}{r.user?.name ?? "Removido"}
+                        </td>
+                        <td>
+                          {r.legs.map((l) => (
+                            <div key={l.id} className={l.outcome === "won" ? "win" : l.outcome === "lost" ? "muted" : undefined}>
                               {l.label} <span className="small muted">{l.market_label}</span>
                             </div>
                           ))}
                         </td>
-                        <td className="r num">{fmtOdd(ticket.odd)}</td>
                         <td className="r num" style={{ fontWeight: 800 }}>
-                          {money(ticket.stake)}
-                          {ticket.status === "pending" && <div className="small muted">até {money(prize)}</div>}
-                          {ticket.status === "won" && <div className="small win">levou {money(ticket.payout)}</div>}
-                          {ticket.status === "void" && <div className="small muted">devolvido</div>}
+                          {r.score ?? r.max}
+                          <div className="small muted">{r.score == null ? "possíveis" : `de ${r.max}`}</div>
+                        </td>
+                        <td className="r num" style={{ fontWeight: 800 }}>
+                          {r.ticket.status === "pending" ? money(r.ticket.stake) : money(r.ticket.payout)}
+                          <div className="small muted">
+                            {r.ticket.status === "pending" ? "entrada" : r.ticket.status === "void" ? "devolvido" : r.place === "last" ? "lanterna" : ""}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -172,7 +180,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               <h2>Zona de perigo</h2>
               <div className="row wrap-row">
                 {hasBets ? (
-                  <ConfirmButton action={can} label="Cancelar jogo e devolver apostas" className="btn btn-danger btn-sm" confirm="Cancelar o jogo? Todas as apostas serão anuladas." />
+                  <ConfirmButton action={can} label="Cancelar bolão e devolver entradas" className="btn btn-danger btn-sm" confirm="Cancelar o bolão? A entrada de todo mundo volta." />
                 ) : (
                   <ConfirmButton action={del} label="Excluir jogo" className="btn btn-danger btn-sm" confirm="Excluir este jogo?" />
                 )}

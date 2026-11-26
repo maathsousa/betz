@@ -35,7 +35,7 @@ function Group({ title, list, empty }: { title: string; list: EventView[]; empty
         <div className="panel cut table-scroll" style={{ padding: 8 }}>
           <table className="table">
             <thead>
-              <tr><th style={{ width: 30 }} /><th>Jogo</th><th className="r">Bilhetes</th><th className="r">Em jogo</th><th className="r">Resultado</th></tr>
+              <tr><th style={{ width: 30 }} /><th>Jogo</th><th className="r">Cartelas</th><th className="r">Pote</th><th className="r">Resultado</th></tr>
             </thead>
             <tbody>{list.map((v) => <Row key={v.event.id} v={v} />)}</tbody>
           </table>
@@ -58,14 +58,14 @@ export default async function Page() {
     <>
       <div className="page-head">
         <div>
-          <h1>Jogos</h1>
-          <p className="muted">Monte o confronto, confira as odds, publique e, no fim, lance o resultado.</p>
+          <h1>Bolões</h1>
+          <p className="muted">Monte o bolão, confira os pontos, publique e, no fim, lance o resultado.</p>
         </div>
-        <Link className="btn btn-lime" href="/admin/eventos/novo">Novo jogo</Link>
+        <Link className="btn btn-lime" href="/admin/eventos/novo">Novo bolão</Link>
       </div>
-      <Group title="Esperando resultado" list={waiting} empty="Nenhum jogo com apostas fechadas esperando resultado." />
-      <Group title="Apostas abertas" list={open} empty="Nenhum jogo aberto." />
-      <Group title="Rascunhos" list={drafts} empty="Nenhum rascunho. Jogos novos começam aqui para você revisar as odds." />
+      <Group title="Esperando resultado" list={waiting} empty="Nenhum bolão fechado esperando resultado." />
+      <Group title="Cartelas abertas" list={open} empty="Nenhum bolão aberto." />
+      <Group title="Rascunhos" list={drafts} empty="Nenhum rascunho. Bolões novos começam aqui para você revisar os pontos." />
       <Group title="Finalizados" list={done} empty="Nada finalizado ainda." />
     </>
   );

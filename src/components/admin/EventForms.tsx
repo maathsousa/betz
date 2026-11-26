@@ -3,7 +3,6 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { addCustomMarket, saveOdds, settle, updateEventInfo } from "@/app/admin/actions";
 import type { FormState } from "@/app/actions";
-import { fmtOdd } from "@/lib/format";
 
 type Bound = (prev: FormState, fd: FormData) => Promise<FormState>;
 
@@ -57,7 +56,7 @@ export function EventInfoForm({
   values,
 }: {
   eventId: string;
-  values: { title: string; location: string; starts_at: string; closes_at: string; max_stake: string };
+  values: { title: string; location: string; starts_at: string; closes_at: string };
 }) {
   const [state, action, pending] = useActionState(updateEventInfo.bind(null, eventId) as Bound, undefined);
   return (
@@ -78,10 +77,6 @@ export function EventInfoForm({
         <label className="field">
           <span>Apostas fecham em</span>
           <input className="input" type="datetime-local" name="closes_at" defaultValue={values.closes_at} required />
-        </label>
-        <label className="field">
-          <span>Limite por aposta (R$)</span>
-          <input className="input" name="max_stake" inputMode="decimal" defaultValue={values.max_stake} placeholder="Padrão das configurações" />
         </label>
       </div>
       <Msg state={state} />
@@ -111,15 +106,14 @@ export function OddsEditor({
             <div className="odd-input" key={s.id}>
               <span>
                 {s.label}
-                {s.odd !== s.base_odd && <span className="small muted"> (agora {fmtOdd(s.odd)} pelo volume)</span>}
               </span>
               <input
                 className="input"
-                name={`odd_${s.id}`}
-                inputMode="decimal"
-                defaultValue={fmtOdd(s.base_odd)}
+                name={`pts_${s.id}`}
+                inputMode="numeric"
+                defaultValue={Math.round(s.odd)}
                 disabled={locked}
-                aria-label={`Odd de ${s.label}`}
+                aria-label={`Pontos de ${s.label}`}
               />
             </div>
           ))}
@@ -128,7 +122,7 @@ export function OddsEditor({
       <Msg state={state} />
       {!locked && (
         <div>
-          <button className="btn btn-sm" disabled={pending}>Salvar odds</button>
+          <button className="btn btn-sm" disabled={pending}>Salvar pontos</button>
         </div>
       )}
     </form>
@@ -159,12 +153,12 @@ export function CustomMarketForm({ eventId, competitors }: { eventId: string; co
             className="input"
             name="options"
             rows={5}
-            placeholder={"Abaixo de 5:00/km; 3,5\nEntre 5:00 e 5:30/km\nAcima de 5:30/km"}
+            placeholder={"Abaixo de 5:00/km; 35\nEntre 5:00 e 5:30/km\nAcima de 5:30/km"}
           />
-          <small>Para definir a odd, escreva depois de ponto e vírgula: "Opção; 2,5". Sem odd, todas começam com a mesma chance.</small>
+          <small>Para definir os pontos, escreva depois de ponto e vírgula: "Opção; 35". Sem pontos, todas valem o mesmo (10 x número de opções).</small>
         </label>
       )}
-      {fromSides && <p className="small muted" style={{ margin: 0 }}>Cada competidor começa com a mesma odd que tem no mercado de vencedor. Dá para editar depois.</p>}
+      {fromSides && <p className="small muted" style={{ margin: 0 }}>Cada competidor começa valendo os mesmos pontos que tem na pergunta de vencedor. Dá para editar depois.</p>}
       <Msg state={state} />
       <div>
         <button className="btn btn-sm" disabled={pending}>{pending ? "Criando…" : "Criar mercado"}</button>

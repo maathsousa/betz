@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { snapshot } from "@/lib/data";
-import { fmtDate, fmtOdd, money } from "@/lib/format";
+import { fmtDate, money } from "@/lib/format";
 
 export const metadata = { title: "Apostas | Betz" };
 
-const STATUS = { pending: "Em aberto", won: "Ganhou", lost: "Perdeu", void: "Anulada" } as const;
+const STATUS = { pending: "Em jogo", won: "Premiada", lost: "Sem prêmio", void: "Devolvida" } as const;
 
 export default async function Page() {
   const s = await snapshot();
@@ -15,24 +15,24 @@ export default async function Page() {
     <>
       <div className="page-head">
         <div>
-          <h1>Apostas</h1>
-          <p className="muted">Todos os bilhetes, do mais novo ao mais antigo.</p>
+          <h1>Cartelas</h1>
+          <p className="muted">Todas as cartelas, da mais nova à mais antiga.</p>
         </div>
       </div>
       <div className="panel cut" style={{ marginBottom: 20 }}>
         <div className="row wrap-row" style={{ gap: 28 }}>
-          <div className="stat"><span>Bilhetes</span><b>{tickets.length}</b></div>
-          <div className="stat"><span>Total apostado</span><b>{money(total)}</b></div>
+          <div className="stat"><span>Cartelas</span><b>{tickets.length}</b></div>
+          <div className="stat"><span>Total em entradas</span><b>{money(total)}</b></div>
           <div className="stat"><span>Total pago</span><b>{money(paid)}</b></div>
         </div>
       </div>
       {tickets.length === 0 ? (
-        <div className="empty cut"><h3>Nenhuma aposta ainda</h3><p>Publique um jogo para a galera começar.</p></div>
+        <div className="empty cut"><h3>Nenhuma cartela ainda</h3><p>Publique um bolão para a galera começar.</p></div>
       ) : (
         <div className="panel cut table-scroll" style={{ padding: 8 }}>
           <table className="table">
             <thead>
-              <tr><th>Quem</th><th>Aposta</th><th className="r">Odd</th><th className="r">Valor</th><th className="r">Situação</th></tr>
+              <tr><th>Quem</th><th>Palpites</th><th className="r">Pts possíveis</th><th className="r">Entrada</th><th className="r">Situação</th></tr>
             </thead>
             <tbody>
               {tickets.map((t) => {
@@ -51,7 +51,7 @@ export default async function Page() {
                         </div>
                       ))}
                     </td>
-                    <td className="r num">{fmtOdd(t.odd)}</td>
+                    <td className="r num">{Math.round(t.odd)}</td>
                     <td className="r num" style={{ fontWeight: 800 }}>{money(t.stake)}</td>
                     <td className="r">
                       <span className={`pill ${t.status}`}>{STATUS[t.status]}</span>

@@ -6,7 +6,7 @@ import { randomBytes } from "crypto";
 import { db, uid } from "@/lib/db";
 import { getSession, hashPassword, nameKey } from "@/lib/auth";
 import { cancelEvent, generateMarkets, ovrOf, settleEvent, snapshot } from "@/lib/data";
-import { toOdd } from "@/lib/odds";
+import { toPoints } from "@/lib/odds";
 import { brInputToIso } from "@/lib/format";
 import { ICONS } from "@/lib/defaults";
 import type { AttrKey, EventResult, Format, Scoring, UserSport } from "@/lib/types";
@@ -32,12 +32,11 @@ const done = (path?: string) => {
 
 export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
   await admin();
-  const min = num(fd, "min_stake");
-  const max = num(fd, "max_stake");
-  if (min == null || max == null || min <= 0 || max < min) return { error: "Confira os valores mínimo e máximo." };
-  await db().update("settings", { id: 1 }, { min_stake: min, max_stake: max });
+  const entry = num(fd, "entry");
+  if (entry == null || !Number.isFinite(entry) || entry <= 0 || entry > 100000) return { error: "Defina o valor da entrada, maior que zero." };
+  await db().update("settings", { id: 1 }, { min_stake: entry });
   done();
-  return { ok: "Configurações salvas." };
+  return { ok: "Valor da entrada salvo. Vale para as próximas cartelas." };
 }
 
 /* ------------------------- categorias ------------------------- */
@@ -87,7 +86,6 @@ export interface NewEventInput {
   location: string;
   starts_at: string;
   closes_at: string;
-  max_stake: string;
   best_of: string;
   avg_goals: string;
   sides: { label: string; members: string[] }[];
@@ -123,12 +121,11 @@ export async function createEvent(input: NewEventInput): Promise<FormState> {
   const ag = Number(String(input.avg_goals).replace(",", "."));
   if (sport.scoring === "sets" && bo && bo % 2 === 1) params.best_of = Math.min(7, bo);
   if (sport.scoring === "goals" && ag > 0) params.avg_goals = Math.min(30, ag);
-  const maxStake = Number(String(input.max_stake).replace(",", "."));
 
   const id = uid();
   await db().insert("events", {
     id, sport_id: sport.id, title, location: input.location.trim().slice(0, 60) || null, starts_at: starts, closes_at: closes,
-    status: "draft", max_stake: maxStake > 0 ? maxStake : null, params, result: null,
+    status: "draft", max_stake: null, params, result: null,
     created_at: new Date().toISOString(), settled_at: null,
   });
   await db().insert("sides", finalSides.map((x) => ({ ...x, event_id: id })));
@@ -143,13 +140,11 @@ export async function updateEventInfo(eventId: string, _: FormState, fd: FormDat
   const closes = brInputToIso(str(fd, "closes_at"));
   if (!starts || !closes) return { error: "Preencha as datas." };
   if (new Date(closes) > new Date(starts)) return { error: "O prazo das apostas precisa ser antes (ou na hora) do jogo." };
-  const max = num(fd, "max_stake");
   await db().update("events", { id: eventId }, {
     title: str(fd, "title").slice(0, 80) || "Jogo",
     location: str(fd, "location").slice(0, 60) || null,
     starts_at: starts,
     closes_at: closes,
-    max_stake: max && max > 0 ? max : null,
   });
   done();
   return { ok: "Dados do jogo salvos." };
@@ -160,20 +155,20 @@ export async function saveOdds(eventId: string, _: FormState, fd: FormData): Pro
   const s = await snapshot();
   const sels = s.selections.filter((x) => x.event_id === eventId);
   for (const sel of sels) {
-    const v = num(fd, "odd_" + sel.id);
+    const v = num(fd, "pts_" + sel.id);
     if (v == null) continue;
-    if (!Number.isFinite(v) || v < 1.01 || v > 100) return { error: `Odd inválida em "${sel.label}". Use entre 1,01 e 100.` };
-    const o = Math.round(v * 100) / 100;
-    if (o !== sel.base_odd) await db().update("selections", { id: sel.id }, { base_odd: o, odd: o });
+    if (!Number.isFinite(v) || v < 1 || v > 999) return { error: `Pontos inválidos em "${sel.label}". Use de 1 a 999.` };
+    const o = Math.round(v);
+    if (o !== sel.odd) await db().update("selections", { id: sel.id }, { base_odd: o, odd: o });
   }
   done();
-  return { ok: "Odds salvas." };
+  return { ok: "Pontos salvos." };
 }
 
 export async function regenerateOdds(eventId: string) {
   await admin();
   const s = await snapshot();
-  if (s.legs.some((l) => l.event_id === eventId)) throw new Error("Já existem apostas neste jogo.");
+  if (s.legs.some((l) => l.event_id === eventId)) throw new Error("Já tem cartela neste bolão.");
   await generateMarkets(eventId);
   done();
 }
@@ -269,8 +264,8 @@ export async function addCustomMarket(eventId: string, _: FormState, fd: FormDat
       // "Opção" ou "Opção; 2,5"
       const m = raw.match(/^(.*?)\s*[;|]\s*(\d+(?:[.,]\d+)?)$/);
       const name = (m ? m[1] : raw).trim().slice(0, 50);
-      const odd = m ? Number(m[2].replace(",", ".")) : null;
-      if (odd != null && (!Number.isFinite(odd) || odd < 1.01 || odd > 100)) return { error: `Odd inválida em "${name}". Use entre 1,01 e 100.` };
+      const odd = m ? Math.round(Number(m[2].replace(",", "."))) : null;
+      if (odd != null && (!Number.isFinite(odd) || odd < 1 || odd > 999)) return { error: `Pontos inválidos em "${name}". Use de 1 a 999.` };
       if (name) options.push({ label: name, key: `opt${options.length + 1}`, odd });
     }
   }
@@ -281,7 +276,7 @@ export async function addCustomMarket(eventId: string, _: FormState, fd: FormDat
   // sem odd definida: competidores herdam a odd de vencedor; o resto fica com chances iguais
   const winner = s.markets.find((m) => m.event_id === e.id && m.kind === "winner");
   const winnerOdd = (key: string) => s.selections.find((x) => x.market_id === winner?.id && x.key === key)?.base_odd;
-  const even = toOdd(1 / options.length, s.settings.margin);
+  const even = toPoints(1 / options.length);
   const mid = uid();
   const sort = s.markets.filter((m) => m.event_id === e.id).length + 10;
   await db().insert("markets", { id: mid, event_id: e.id, kind: "custom", label, line: null, sort });

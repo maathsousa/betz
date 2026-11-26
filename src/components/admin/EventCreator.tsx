@@ -2,8 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { createEvent, createGuest } from "@/app/admin/actions";
-import { buildMarkets } from "@/lib/odds";
-import { fmtOdd } from "@/lib/format";
+import { buildMarkets, oddToPoints } from "@/lib/odds";
 import type { Format, Scoring } from "@/lib/types";
 import { Avatar } from "../Avatar";
 import { SportIcon } from "../Icons";
@@ -36,7 +35,6 @@ export function EventCreator({ sports, athletes: initial, margin, defaultMax }: 
   const [location, setLocation] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [closesAt, setClosesAt] = useState("");
-  const [maxStake, setMaxStake] = useState("");
   const [bestOf, setBestOf] = useState("");
   const [avgGoals, setAvgGoals] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +61,7 @@ export function EventCreator({ sports, athletes: initial, margin, defaultMax }: 
       sport.format,
       sport.scoring,
       params,
-      margin,
+      1,
     ).find((m) => m.kind === "winner");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sides, sport, bestOf, avgGoals, margin]);
@@ -83,7 +81,7 @@ export function EventCreator({ sports, athletes: initial, margin, defaultMax }: 
     setError(null);
     start(async () => {
       const r = await createEvent({
-        sport_id: sportId, title, location, starts_at: startsAt, closes_at: closesAt, max_stake: maxStake,
+        sport_id: sportId, title, location, starts_at: startsAt, closes_at: closesAt,
         best_of: bestOf, avg_goals: avgGoals, sides,
       });
       if (r?.error) setError(r.error);
@@ -175,12 +173,12 @@ export function EventCreator({ sports, athletes: initial, margin, defaultMax }: 
         )}
         {preview && (
           <div style={{ marginTop: 16 }}>
-            <p className="small muted" style={{ marginBottom: 8 }}>Odds sugeridas pelo overall (você ajusta depois de criar):</p>
+            <p className="small muted" style={{ marginBottom: 8 }}>Pontos sugeridos pelo overall para quem vence (você ajusta depois de criar):</p>
             <div className="market-grid">
               {preview.selections.map((sel) => (
                 <div className="odd" key={sel.key} style={{ cursor: "default" }}>
                   <span className="odd-label">{sel.label}</span>
-                  <span className="odd-value">{fmtOdd(sel.odd)}</span>
+                  <span className="odd-value">{oddToPoints(sel.odd)} <small>pts</small></span>
                 </div>
               ))}
             </div>
@@ -208,10 +206,6 @@ export function EventCreator({ sports, athletes: initial, margin, defaultMax }: 
             <span>Local (opcional)</span>
             <input className="input" value={location} maxLength={60} onChange={(e) => setLocation(e.target.value)} placeholder="Ex.: Quadra do clube" />
           </label>
-          <label className="field">
-            <span>Limite por aposta neste jogo (R$)</span>
-            <input className="input" inputMode="decimal" value={maxStake} onChange={(e) => setMaxStake(e.target.value)} placeholder={`Padrão: ${defaultMax}`} />
-          </label>
           {sport?.scoring === "sets" && (
             <label className="field">
               <span>Formato dos sets</span>
@@ -233,7 +227,7 @@ export function EventCreator({ sports, athletes: initial, margin, defaultMax }: 
 
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       <div>
-        <button className="btn btn-lime" disabled={pending} onClick={submit}>{pending ? "Criando…" : "Criar jogo e revisar odds"}</button>
+        <button className="btn btn-lime" disabled={pending} onClick={submit}>{pending ? "Criando…" : "Criar bolão e revisar pontos"}</button>
       </div>
     </div>
   );

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const items = [
-  { href: "/admin", label: "Jogos" },
-  { href: "/admin/eventos/novo", label: "Novo jogo" },
-  { href: "/admin/apostas", label: "Apostas" },
+  { href: "/admin", label: "Bolões" },
+  { href: "/admin/eventos/novo", label: "Novo bolão" },
+  { href: "/admin/apostas", label: "Cartelas" },
   { href: "/admin/atletas", label: "Atletas" },
   { href: "/admin/categorias", label: "Categorias" },
   { href: "/admin/config", label: "Configurações" },

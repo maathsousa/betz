@@ -7,7 +7,7 @@ import {
   clearFailures, createSession, destroySession, getSession, hashPassword, nameKey, recordFailure, safeEqual,
   tooManyAttempts, verifyPassword,
 } from "@/lib/auth";
-import { ensureSeeded, poolOf, prizeFor, rebalanceMarkets, snapshot } from "@/lib/data";
+import { ensureSeeded, entryOf, snapshot } from "@/lib/data";
 import type { EventRow, Selection, Settings, Sport, User, UserSport } from "@/lib/types";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -160,71 +160,71 @@ export async function changePassword(_: FormState, fd: FormData): Promise<FormSt
   return { ok: "Senha alterada." };
 }
 
-/* ------------------------- apostas ------------------------- */
+/* ------------------------- bolão ------------------------- */
 
-export type BetResult = { ok: true; odd: number; prize: number } | { ok: false; error: string };
+export type CartelaResult = { ok: true; message: string } | { ok: false; error: string };
 
-type Checked = { ok: false; error: string } | { ok: true; s: Awaited<ReturnType<typeof snapshot>>; sels: Selection[]; event: EventRow; odd: number };
+async function bettor(): Promise<{ error: string } | { session: NonNullable<Awaited<ReturnType<typeof getSession>>> }> {
+  const s = await getSession();
+  if (!s) return { error: "Entre na sua conta para jogar." };
+  if (s.role === "admin") return { error: "O admin é o juiz: não joga o bolão." };
+  return { session: s };
+}
 
-/** Valida as escolhas do cupom: todas do mesmo jogo, uma por mercado, jogo aberto. */
-async function checkSelections(selectionIds: string[]): Promise<Checked> {
-  const ids = [...new Set(selectionIds)].slice(0, 12);
-  if (!ids.length) return { ok: false, error: "Escolha pelo menos uma odd." };
+/**
+ * Salva a cartela de um jogo: um palpite por mercado. Uma cartela por pessoa por jogo,
+ * editável até as apostas fecharem. A entrada é cobrada uma vez, no valor fixo.
+ */
+export async function saveCartela(eventId: string, selectionIds: string[]): Promise<CartelaResult> {
+  const who = await bettor();
+  if ("error" in who) return { ok: false, error: who.error };
   const s = await snapshot();
-  const sels = ids.map((id) => s.selections.find((x) => x.id === id)).filter(Boolean) as Selection[];
-  if (sels.length !== ids.length) return { ok: false, error: "Alguma odd do cupom não existe mais. Remova e tente de novo." };
-  if (new Set(sels.map((x) => x.event_id)).size > 1)
-    return { ok: false, error: "A combinada junta opções do mesmo jogo. Faça um cupom por jogo." };
-  const markets = sels.map((x) => x.market_id);
-  if (new Set(markets).size !== markets.length) return { ok: false, error: "Escolha só uma opção por mercado." };
-  const event = s.events.find((e) => e.id === sels[0].event_id);
+  const event = s.events.find((e) => e.id === eventId);
   if (!event || event.status !== "open" || new Date(event.closes_at).getTime() <= Date.now())
-    return { ok: false, error: `As apostas para "${event?.title ?? "este jogo"}" já fecharam.` };
-  const odd = Math.round(sels.reduce((a, x) => a * x.odd, 1) * 100) / 100;
-  return { ok: true, s, sels, event, odd };
-}
+    return { ok: false, error: "As apostas deste bolão já fecharam." };
 
-/** Quanto o cupom leva no máximo se acertar, com o pote de agora. */
-export async function quoteBet(selectionIds: string[], stakeRaw: number): Promise<{ pot: number; prize: number } | null> {
-  const session = await getSession();
-  if (!session) return null;
-  const c = await checkSelections(selectionIds);
-  if (!c.ok) return null;
-  const stake = Math.max(0, Math.round(Number(stakeRaw) * 100) / 100) || 0;
-  const pot = poolOf(c.s, c.event.id) + stake;
-  return { pot, prize: stake > 0 ? prizeFor(c.s, c.event.id, c.sels.map((x) => x.id), stake, c.odd, { extraStake: stake }) : 0 };
-}
+  const ids = [...new Set(selectionIds)].slice(0, 40);
+  const sels = ids.map((id) => s.selections.find((x) => x.id === id && x.event_id === eventId)).filter(Boolean) as Selection[];
+  if (!sels.length) return { ok: false, error: "Marque pelo menos um palpite." };
+  if (sels.length !== ids.length) return { ok: false, error: "Algum palpite não existe mais. Recarregue a página." };
+  if (new Set(sels.map((x) => x.market_id)).size !== sels.length) return { ok: false, error: "Marque só um palpite por pergunta." };
 
-export async function placeBet(selectionIds: string[], stakeRaw: number): Promise<BetResult> {
-  const session = await getSession();
-  if (!session) return { ok: false, error: "Entre na sua conta para apostar." };
-  if (session.role === "admin") return { ok: false, error: "O admin é o juiz: não pode apostar." };
-  const c = await checkSelections(selectionIds);
-  if (!c.ok) return c;
-  const { s, sels, event, odd } = c;
-
-  const stake = Math.round(Number(stakeRaw) * 100) / 100;
-  const min = s.settings.min_stake;
-  const max = event.max_stake ?? s.settings.max_stake;
-  if (!Number.isFinite(stake) || stake < min) return { ok: false, error: `A aposta mínima é R$ ${min}.` };
-  if (stake > max) return { ok: false, error: `O limite deste jogo é R$ ${max}.` };
-
-  const prize = prizeFor(s, event.id, sels.map((x) => x.id), stake, odd, { extraStake: stake });
-  const tid = uid();
-  await db().insert("tickets", {
-    id: tid, user_id: session.uid, stake, odd, status: "pending", payout: 0, created_at: new Date().toISOString(),
-  });
+  const mine = s.tickets.filter((t) => t.user_id === who.session.uid);
+  const existing = mine.find((t) => s.legs.some((l) => l.ticket_id === t.id && l.event_id === eventId));
+  const max = sels.reduce((a, x) => a + x.odd, 0);
+  let tid = existing?.id;
+  if (existing) {
+    await db().remove("legs", { ticket_id: existing.id });
+    await db().update("tickets", { id: existing.id }, { odd: max });
+  } else {
+    tid = uid();
+    await db().insert("tickets", {
+      id: tid, user_id: who.session.uid, stake: entryOf(s), odd: max, status: "pending", payout: 0, created_at: new Date().toISOString(),
+    });
+  }
   await db().insert(
     "legs",
-    sels.map((sel) => {
-      const m = s.markets.find((x) => x.id === sel.market_id)!;
-      return {
-        id: uid(), ticket_id: tid, selection_id: sel.id, event_id: sel.event_id, odd: sel.odd,
-        label: sel.label, market_label: m.label, event_title: event.title, outcome: null,
-      };
-    }),
+    sels.map((sel) => ({
+      id: uid(), ticket_id: tid, selection_id: sel.id, event_id: eventId, odd: sel.odd,
+      label: sel.label, market_label: s.markets.find((m) => m.id === sel.market_id)?.label ?? "", event_title: event.title, outcome: null,
+    })),
   );
-  await rebalanceMarkets([...new Set(sels.map((x) => x.market_id))]);
   revalidatePath("/", "layout");
-  return { ok: true, odd, prize };
+  return { ok: true, message: existing ? "Cartela atualizada." : "Cartela registrada. Boa sorte!" };
+}
+
+/** Sai do bolão antes de fechar: apaga a cartela e a entrada volta. */
+export async function leaveCartela(eventId: string): Promise<CartelaResult> {
+  const who = await bettor();
+  if ("error" in who) return { ok: false, error: who.error };
+  const s = await snapshot();
+  const event = s.events.find((e) => e.id === eventId);
+  if (!event || event.status !== "open" || new Date(event.closes_at).getTime() <= Date.now())
+    return { ok: false, error: "As apostas já fecharam: não dá mais para sair." };
+  const t = s.tickets.find((x) => x.user_id === who.session.uid && s.legs.some((l) => l.ticket_id === x.id && l.event_id === eventId));
+  if (!t) return { ok: false, error: "Você não tem cartela neste bolão." };
+  await db().remove("legs", { ticket_id: t.id });
+  await db().remove("tickets", { id: t.id });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Você saiu do bolão." };
 }

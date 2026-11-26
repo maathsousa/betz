@@ -3,7 +3,7 @@ import { cache } from "react";
 import { db, uid } from "./db";
 import { DEFAULT_SETTINGS, DEFAULT_SPORTS, LATE_SPORTS } from "./defaults";
 import { attributes, generalOverall, overall, scoutReport } from "./overall";
-import { adjustByVolume, buildMarkets, maxPrize, outcomeFor, pDuel, splitPool, type Outcome, type SideIn } from "./odds";
+import { bolaoSplit, buildMarkets, oddToPoints, outcomeFor, pDuel, PRIZES, type Outcome, type Place, type SideIn } from "./odds";
 import type {
   EventResult, EventRow, Leg, Market, PublicUser, Selection, Settings, Side, Sport, Ticket, User, UserSport,
 } from "./types";
@@ -173,10 +173,13 @@ export function badges(s: Snap, user: LiteUser): Badge[] {
     const sel = s.selections.find((x) => x.id === selId);
     return s.markets.find((m) => m.id === sel?.market_id)?.kind;
   };
-  if (legs.some((l) => l.outcome === "won" && l.odd >= 4)) out.push({ id: "zebra", name: "Zebra", hint: "Acertou uma odd de 4,00 ou mais" });
+  if (legs.some((l) => l.outcome === "won" && pointsOf(s, l.selection_id, l.odd) >= 40)) out.push({ id: "zebra", name: "Zebra", hint: "Acertou um palpite de 40 pontos ou mais" });
   if (legs.some((l) => l.outcome === "won" && selKind(l.selection_id) === "exact")) out.push({ id: "mosca", name: "Na mosca", hint: "Cravou um placar exato" });
-  if (tickets.some((t) => t.status === "won" && s.legs.filter((l) => l.ticket_id === t.id).length >= 3))
-    out.push({ id: "multipla", name: "Combinada de ouro", hint: "Ganhou uma combinada com 3 seleções ou mais" });
+  if (tickets.some((t) => s.legs.filter((l) => l.ticket_id === t.id && l.outcome === "won").length >= 3))
+    out.push({ id: "cartela", name: "Cartela afiada", hint: "Acertou 3 palpites ou mais numa cartela" });
+  const won = s.events.filter((e) => e.status === "settled").flatMap((e) => leaderboard(s, e)).filter((r) => r.ticket.user_id === user.id);
+  if (won.some((r) => r.place === "first")) out.push({ id: "campeao", name: "Campeão", hint: "Ficou em 1º num bolão" });
+  if (won.some((r) => r.place === "last")) out.push({ id: "lanterna", name: "Lanterna", hint: "Levou o prêmio de consolação" });
   const rec = athleteRecord(s, user.id);
   if (rec.streak >= 3) out.push({ id: "embalado", name: "Embalado", hint: `${rec.streak} vitórias seguidas em quadra` });
   if (s.sports.some((sp) => sp.active && ovrOf(s, user, sp) >= 85)) out.push({ id: "lenda", name: "Lenda", hint: "Overall 85+ em algum esporte" });
@@ -185,6 +188,9 @@ export function badges(s: Snap, user: LiteUser): Badge[] {
 }
 
 /* ------------------------- eventos ------------------------- */
+
+/** Valor fixo da entrada de cada cartela (fica na coluna min_stake das configurações). */
+export const entryOf = (s: Snap) => s.settings.min_stake;
 
 export function eventView(s: Snap, e: EventRow) {
   const sport = s.sports.find((x) => x.id === e.sport_id)!;
@@ -196,23 +202,17 @@ export function eventView(s: Snap, e: EventRow) {
   const markets = s.markets
     .filter((m) => m.event_id === e.id)
     .map((m) => ({ ...m, selections: s.selections.filter((x) => x.market_id === m.id) }));
-  const bets = eventTickets(s, e.id).map(({ ticket, legs }) => ({
-    ticket,
-    legs,
-    user: s.users.find((x) => x.id === ticket.user_id),
-    prize: ticket.status === "pending" ? ticketPrize(s, ticket) : ticket.payout,
-  }));
-  bets.sort((a, b) => b.ticket.created_at.localeCompare(a.ticket.created_at));
-  const pool = bets.reduce((a, b) => a + b.ticket.stake, 0);
+  const board = leaderboard(s, e);
+  const pool = board.reduce((a, b) => a + b.ticket.stake, 0);
   const isOpen = e.status === "open" && new Date(e.closes_at).getTime() > Date.now();
-  return { event: e, sport, sides, markets, bets, pool, isOpen };
+  return { event: e, sport, sides, markets, board, bets: board, pool, isOpen, entry: entryOf(s) };
 }
 
 export type EventView = ReturnType<typeof eventView>;
 
-/* ------------------------- pote ------------------------- */
+/* ------------------------- bolão ------------------------- */
 
-/** Bilhetes de um jogo, cada um com as seleções que fez nele. */
+/** Cartelas de um jogo, cada uma com os palpites que fez nele. */
 export function eventTickets(s: Snap, eventId: string) {
   const legs = s.legs.filter((l) => l.event_id === eventId);
   const ids = [...new Set(legs.map((l) => l.ticket_id))];
@@ -223,26 +223,65 @@ export function eventTickets(s: Snap, eventId: string) {
 
 export const poolOf = (s: Snap, eventId: string) => eventTickets(s, eventId).reduce((a, x) => a + x.ticket.stake, 0);
 
-/**
- * Prêmio máximo de um conjunto de escolhas: pote x (valor x odd) dividido pelo peso de
- * quem certamente acerta junto. `extraStake` soma ao pote um bilhete que ainda vai ser feito.
- */
-export function prizeFor(s: Snap, eventId: string, selectionIds: string[], stake: number, odd: number, opts: { extraStake?: number; exclude?: string } = {}) {
-  const mine = new Set(selectionIds);
-  const all = eventTickets(s, eventId).filter((x) => x.ticket.id !== opts.exclude && x.ticket.status === "pending");
-  const sure = all
-    .filter((x) => x.legs.every((l) => mine.has(l.selection_id)))
-    .reduce((a, x) => a + x.ticket.stake * x.ticket.odd, 0);
-  return maxPrize(poolOf(s, eventId) + (opts.extraStake ?? 0), stake, odd, sure);
+/** Pontos atuais de um palpite (o admin pode editar até o jogo terminar). */
+export const pointsOf = (s: Snap, selectionId: string, fallback = 0) =>
+  s.selections.find((x) => x.id === selectionId)?.odd ?? fallback;
+
+/** Pontos feitos por uma cartela: soma dos palpites que acertaram. */
+function scoreOf(s: Snap, legs: Leg[], outcomeOf?: (selectionId: string) => Outcome) {
+  return legs.reduce((a, l) => {
+    const o = outcomeOf ? outcomeOf(l.selection_id) : l.outcome;
+    return a + (o === "won" ? pointsOf(s, l.selection_id, l.odd) : 0);
+  }, 0);
 }
 
-export function ticketPrize(s: Snap, t: Ticket) {
-  const legs = s.legs.filter((l) => l.ticket_id === t.id);
-  if (!legs.length) return 0;
-  return prizeFor(s, legs[0].event_id, legs.map((l) => l.selection_id), t.stake, t.odd, { exclude: t.id });
+export interface BoardRow {
+  ticket: Ticket;
+  legs: Leg[];
+  user?: LiteUser;
+  /** Pontos possíveis se acertar tudo. */
+  max: number;
+  /** Pontos feitos (só depois do resultado). */
+  score: number | null;
+  hits: number;
+  pos: number | null;
+  place: Place;
 }
 
-/** Gera mercados e odds para um evento a partir dos overalls atuais. */
+/** Classificação do bolão. Antes do resultado, mostra só quem entrou. */
+export function leaderboard(s: Snap, e: EventRow): BoardRow[] {
+  const list = eventTickets(s, e.id);
+  const settled = e.status === "settled";
+  const rows: BoardRow[] = list.map(({ ticket, legs }) => ({
+    ticket,
+    legs,
+    user: s.users.find((x) => x.id === ticket.user_id),
+    max: legs.reduce((a, l) => a + pointsOf(s, l.selection_id, l.odd), 0),
+    score: settled ? scoreOf(s, legs) : null,
+    hits: settled ? legs.filter((l) => l.outcome === "won").length : 0,
+    pos: null,
+    place: null,
+  }));
+  if (settled) {
+    const split = bolaoSplit(rows.map((r) => ({ id: r.ticket.id, stake: r.ticket.stake, score: r.score ?? 0 })));
+    for (const r of rows) {
+      const x = split.get(r.ticket.id);
+      r.pos = x?.pos ?? null;
+      r.place = x?.place ?? null;
+    }
+    rows.sort((a, b) => (a.pos ?? 99) - (b.pos ?? 99) || (a.user?.name ?? "").localeCompare(b.user?.name ?? "", "pt-BR"));
+  } else rows.sort((a, b) => a.ticket.created_at.localeCompare(b.ticket.created_at));
+  return rows;
+}
+
+/** Quanto cada colocação leva com o pote de agora. */
+export const prizeTable = (pot: number) => ({
+  first: Math.round(pot * PRIZES.first * 100) / 100,
+  second: Math.round(pot * PRIZES.second * 100) / 100,
+  last: Math.round(pot * PRIZES.last * 100) / 100,
+});
+
+/** Gera mercados e pontos para um evento a partir dos overalls atuais. */
 export async function generateMarkets(eventId: string) {
   const s = await snapshot();
   const e = s.events.find((x) => x.id === eventId);
@@ -252,7 +291,8 @@ export async function generateMarkets(eventId: string) {
     .filter((x) => x.event_id === e.id)
     .map((x) => ({ id: x.id, label: x.label, ovr: sideOvr(s, x, sport) }));
   const params = { ...sport.params, ...e.params };
-  const built = buildMarkets(sides, sport.format, sport.scoring, params, s.settings.margin);
+  // margem 1: odd justa, que vira ponto
+  const built = buildMarkets(sides, sport.format, sport.scoring, params, 1);
   // mercados criados pelo admin ficam; os automáticos são refeitos
   const old = s.markets.filter((m) => m.event_id === e.id && m.kind !== "custom").map((m) => m.id);
   if (old.length) {
@@ -264,49 +304,28 @@ export async function generateMarkets(eventId: string) {
   built.forEach((m, i) => {
     const mid = uid();
     marketRows.push({ id: mid, event_id: e.id, kind: m.kind, label: m.label, line: m.line, sort: i });
-    m.selections.forEach((sel, j) =>
+    m.selections.forEach((sel, j) => {
+      const pts = oddToPoints(sel.odd);
       selRows.push({
         id: uid(), market_id: mid, event_id: e.id, label: sel.label, key: sel.key,
-        base_odd: sel.odd, odd: sel.odd, outcome: null, sort: j,
-      }),
-    );
+        base_odd: pts, odd: pts, outcome: null, sort: j,
+      });
+    });
   });
   if (marketRows.length) await db().insert("markets", marketRows as unknown as Record<string, unknown>[]);
   if (selRows.length) await db().insert("selections", selRows as unknown as Record<string, unknown>[]);
 }
 
-/** Recalcula as odds de um mercado pelo volume apostado. */
-export async function rebalanceMarkets(marketIds: string[]) {
-  const d = db();
-  for (const mid of marketIds) {
-    const sels = (await d.list<Selection>("selections", { market_id: mid })).map((x) => ({ ...x, base_odd: Number(x.base_odd) }));
-    const selIds = sels.map((x) => x.id);
-    const legs = await d.list<Leg>("legs", { selection_id: selIds });
-    const tickets = await d.list<Ticket>("tickets", { id: [...new Set(legs.map((l) => l.ticket_id))] });
-    const stake = new Map<string, number>();
-    for (const l of legs) {
-      const t = tickets.find((x) => x.id === l.ticket_id);
-      if (t) stake.set(l.selection_id, (stake.get(l.selection_id) ?? 0) + Number(t.stake));
-    }
-    const next = adjustByVolume(sels, stake, legs.length);
-    for (const sel of sels) {
-      const o = next.get(sel.id)!;
-      if (o !== Number(sel.odd)) await d.update("selections", { id: sel.id }, { odd: o });
-    }
-  }
+/** Aplica as regras do bolão e grava quanto cada cartela leva. */
+async function payBolao(s: Snap, eventId: string, outcomeOf: (selectionId: string) => Outcome) {
+  const list = eventTickets(s, eventId).filter((x) => x.ticket.status === "pending");
+  const split = bolaoSplit(list.map(({ ticket, legs }) => ({ id: ticket.id, stake: ticket.stake, score: scoreOf(s, legs, outcomeOf) })));
+  for (const [id, r] of split) await db().update("tickets", { id }, { status: r.status, payout: r.payout });
 }
 
-/** Divide o pote do jogo entre os bilhetes que acertaram e grava o resultado de cada um. */
-async function payPool(s: Snap, eventId: string, outcomeOf: (selectionId: string) => Outcome) {
-  const list = eventTickets(s, eventId).filter((x) => x.ticket.status === "pending");
-  const split = splitPool(
-    list.map(({ ticket, legs }) => ({
-      id: ticket.id,
-      stake: ticket.stake,
-      legs: legs.map((l) => ({ odd: l.odd, outcome: outcomeOf(l.selection_id) })),
-    })),
-  );
-  for (const [id, r] of split) await db().update("tickets", { id }, r);
+async function refundAll(s: Snap, eventId: string) {
+  for (const { ticket } of eventTickets(s, eventId).filter((x) => x.ticket.status === "pending"))
+    await db().update("tickets", { id: ticket.id }, { status: "void", payout: ticket.stake });
 }
 
 export async function settleEvent(eventId: string, result: EventResult) {
@@ -338,7 +357,7 @@ export async function settleEvent(eventId: string, result: EventResult) {
   await d.update("events", { id: e.id }, { status: "settled", result, settled_at: new Date().toISOString() });
 
   // 2. Divide o pote entre quem acertou
-  await payPool(s, e.id, (id) => outcomes.get(id) ?? "void");
+  await payBolao(s, e.id, (id) => outcomes.get(id) ?? "void");
 
   // 3. Overall evolui com o resultado
   const deltas = new Map<string, number>();
@@ -389,7 +408,7 @@ export async function cancelEvent(eventId: string) {
   await d.update("selections", { event_id: e.id }, { outcome: "void" });
   await d.update("legs", { event_id: e.id }, { outcome: "void" });
   await d.update("events", { id: e.id }, { status: "cancelled", settled_at: new Date().toISOString() });
-  await payPool(s, e.id, () => "void");
+  await refundAll(s, e.id);
 }
 
 export async function getUserFull(id: string) {
