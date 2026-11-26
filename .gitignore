@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+.env
+.env.local
+.env*.local
+data/*.json
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+.playwright-mcp
+.impeccable
