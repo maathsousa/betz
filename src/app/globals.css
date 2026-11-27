@@ -670,3 +670,9 @@ p { margin: 0; }
   .vol-box svg, .stamp { animation: none; }
   .bolao-card, .bilhete-link { transition: none; }
 }
+
+/* barra de esportes: arrasta com o mouse */
+@media (pointer: fine) {
+  .filters { cursor: grab; user-select: none; }
+  .filters.is-dragging, .filters.is-dragging a { cursor: grabbing; }
+}

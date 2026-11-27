@@ -4,6 +4,7 @@ import { SportIcon } from "@/components/Icons";
 import { BolaoCard } from "@/components/Bolao";
 import { getSession } from "@/lib/auth";
 import { eventView, snapshot } from "@/lib/data";
+import { DragScroll } from "@/components/DragScroll";
 
 
 export const metadata = { title: "Bolões | Betz" };
@@ -48,7 +49,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
       </div>
 
       {sports.length > 1 && (
-        <nav className="filters" aria-label="Filtrar por esporte">
+        <DragScroll className="filters" aria-label="Filtrar por esporte">
           <Link href="/" aria-current={!esporte ? "true" : undefined}>Todos</Link>
           {sports.map((sp) => (
             <Link
@@ -61,7 +62,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
               {sp.name}
             </Link>
           ))}
-        </nav>
+        </DragScroll>
       )}
 
       {open.length > 0 ? (

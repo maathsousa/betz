@@ -3,6 +3,7 @@ import { Avatar } from "@/components/Avatar";
 import { SportIcon } from "@/components/Icons";
 import { athleteRecord, betStats, generalOf, ovrOf, snapshot } from "@/lib/data";
 import { signedMoney } from "@/lib/format";
+import { DragScroll } from "@/components/DragScroll";
 
 export const metadata = { title: "Ranking | Betz" };
 
@@ -85,7 +86,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         )
       ) : (
         <>
-          <nav className="filters" aria-label="Esporte">
+          <DragScroll className="filters" aria-label="Esporte">
             <Link href="/ranking?tab=overall" aria-current={!sport ? "true" : undefined}>
               Geral
             </Link>
@@ -100,7 +101,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
                 {sp.name}
               </Link>
             ))}
-          </nav>
+          </DragScroll>
           {ovrRows.length === 0 ? (
             <div className="empty cut">
               <h3>Nenhum atleta cadastrado</h3>

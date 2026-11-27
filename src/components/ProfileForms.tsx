@@ -52,8 +52,18 @@ function Scale({ name, value, low, high, label }: { name: string; value: number 
 
 export function ProfileForm({ me, sports, mine }: { me: Me; sports: SportLite[]; mine: US[] }) {
   const [state, action, pending] = useActionState(saveProfile, undefined);
+  const [, startSave] = useTransition();
   return (
-    <form action={action} className="stack">
+    // onSubmit em vez de action: o React 19 reseta o form depois de uma action e o select
+    // voltava para "Escolha". Assim o que a pessoa marcou continua na tela depois de salvar.
+    <form
+      className="stack"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const fd = new FormData(ev.currentTarget);
+        startSave(() => action(fd));
+      }}
+    >
       <section className="panel cut">
         <h2>Seu físico</h2>
         <p className="muted small" style={{ marginTop: -6, marginBottom: 16 }}>

@@ -3,6 +3,7 @@ import { AthleteCard } from "./AthleteCard";
 import { SportIcon } from "./Icons";
 import { athleteCard, athleteRecord, badges, betStats, generalOf, type Snap } from "@/lib/data";
 import { signedMoney } from "@/lib/format";
+import { DragScroll } from "./DragScroll";
 
 export function AthleteView({
   s,
@@ -30,7 +31,7 @@ export function AthleteView({
 
   return (
     <>
-      <nav className="filters" aria-label="Esporte">
+      <DragScroll className="filters" aria-label="Esporte">
         {cards.map((c) => (
           <Link
             key={c.sp.id}
@@ -42,7 +43,7 @@ export function AthleteView({
             {c.sp.name} <b className="num">{c.ovr}</b>
           </Link>
         ))}
-      </nav>
+      </DragScroll>
       <div className="grid-2" style={{ alignItems: "start" }}>
         {current && (
           <AthleteCard user={user} sport={current.sp} ovr={current.ovr} attrs={current.attrs} report={current.report} />
