@@ -23,6 +23,9 @@ const num = (fd: FormData, k: string) => {
   return v === "" ? null : Number(v);
 };
 
+/** Erro esperado de um botão do admin: volta como valor para a mensagem aparecer na tela. */
+export type ActionError = { error: string } | void;
+
 const done = (path?: string) => {
   revalidatePath("/", "layout");
   if (path) redirect(path);
@@ -165,10 +168,10 @@ export async function saveOdds(eventId: string, _: FormState, fd: FormData): Pro
   return { ok: "Pontos salvos." };
 }
 
-export async function regenerateOdds(eventId: string) {
+export async function regenerateOdds(eventId: string): Promise<ActionError> {
   await admin();
   const s = await snapshot();
-  if (s.legs.some((l) => l.event_id === eventId)) throw new Error("Já tem cartela neste bolão.");
+  if (s.legs.some((l) => l.event_id === eventId)) return { error: "Já tem cartela neste bolão." };
   await generateMarkets(eventId);
   done();
 }
@@ -179,18 +182,18 @@ export async function publishEvent(eventId: string) {
   done();
 }
 
-export async function unpublishEvent(eventId: string) {
+export async function unpublishEvent(eventId: string): Promise<ActionError> {
   await admin();
   const s = await snapshot();
-  if (s.legs.some((l) => l.event_id === eventId)) throw new Error("Já existem apostas neste jogo.");
+  if (s.legs.some((l) => l.event_id === eventId)) return { error: "Já tem cartela neste bolão." };
   await db().update("events", { id: eventId, status: "open" }, { status: "draft" });
   done();
 }
 
-export async function deleteEvent(eventId: string) {
+export async function deleteEvent(eventId: string): Promise<ActionError> {
   await admin();
   const s = await snapshot();
-  if (s.legs.some((l) => l.event_id === eventId)) throw new Error("Já existem apostas: cancele o jogo em vez de excluir.");
+  if (s.legs.some((l) => l.event_id === eventId)) return { error: "Já tem cartela: cancele o bolão em vez de excluir." };
   await db().remove("selections", { event_id: eventId });
   await db().remove("markets", { event_id: eventId });
   await db().remove("sides", { event_id: eventId });
@@ -291,21 +294,25 @@ export async function addCustomMarket(eventId: string, _: FormState, fd: FormDat
   return { ok: `Mercado "${label}" criado.` };
 }
 
-export async function deleteCustomMarket(marketId: string) {
+export async function deleteCustomMarket(marketId: string): Promise<ActionError> {
   await admin();
   const s = await snapshot();
   const m = s.markets.find((x) => x.id === marketId && x.kind === "custom");
-  if (!m) throw new Error("Mercado não encontrado.");
+  if (!m) return { error: "Pergunta não encontrada." };
   const sels = s.selections.filter((x) => x.market_id === m.id).map((x) => x.id);
-  if (s.legs.some((l) => sels.includes(l.selection_id))) throw new Error("Já tem aposta neste mercado.");
+  if (s.legs.some((l) => sels.includes(l.selection_id))) return { error: "Já tem palpite nesta pergunta." };
   await db().remove("selections", { market_id: m.id });
   await db().remove("markets", { id: m.id });
   done();
 }
 
-export async function cancel(eventId: string) {
+export async function cancel(eventId: string): Promise<ActionError> {
   await admin();
-  await cancelEvent(eventId);
+  try {
+    await cancelEvent(eventId);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Não deu para cancelar." };
+  }
   done();
 }
 
@@ -390,11 +397,12 @@ export async function resetPassword(userId: string): Promise<string> {
   return temp;
 }
 
-export async function deleteUser(userId: string) {
+export async function deleteUser(userId: string): Promise<ActionError> {
   await admin();
   const s = await snapshot();
-  if (s.sides.some((x) => x.members.includes(userId) && s.events.find((e) => e.id === x.event_id)?.status !== "settled"))
-    throw new Error("Essa pessoa está escalada num jogo em aberto.");
+  const live = s.sides.filter((x) => x.members.includes(userId)).map((x) => s.events.find((e) => e.id === x.event_id))
+    .find((e) => e && (e.status === "open" || e.status === "draft"));
+  if (live) return { error: `Essa pessoa está escalada em "${live.title}". Tire do jogo ou finalize antes de excluir.` };
   await db().remove("users", { id: userId });
   // JSON local não tem cascade
   const tickets = s.tickets.filter((t) => t.user_id === userId).map((t) => t.id);

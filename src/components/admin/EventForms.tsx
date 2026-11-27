@@ -18,7 +18,7 @@ export function ConfirmButton({
   confirm,
   className = "btn btn-ghost btn-sm",
 }: {
-  action: () => Promise<unknown>;
+  action: () => Promise<{ error: string } | void | unknown>;
   label: string;
   confirm?: string;
   className?: string;
@@ -36,10 +36,11 @@ export function ConfirmButton({
           setError(null);
           start(async () => {
             try {
-              await action();
+              const r = await action();
+              if (r && typeof r === "object" && "error" in r) setError(String((r as { error: string }).error));
             } catch (e) {
               const msg = e instanceof Error ? e.message : "";
-              if (!msg.includes("NEXT_REDIRECT")) setError(msg || "Não deu certo. Tente de novo.");
+              if (!msg.includes("NEXT_REDIRECT")) setError("Não deu certo. Recarregue a página e tente de novo.");
             }
           });
         }}
