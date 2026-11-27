@@ -45,9 +45,12 @@ export function BolaoCard({ v, mine }: { v: EventView; mine: boolean }) {
   const style = { "--sport": v.sport?.color } as React.CSSProperties;
   const people = v.sides.flatMap((s) => s.people);
   const score = scoreText(v);
+  // carimbo no canhoto para não confundir bolão encerrado com bolão aberto
+  const stamp =
+    v.event.status === "cancelled" ? { text: "Cancelado", tone: "miss" } : v.event.status === "settled" ? { text: "Pago", tone: "gold" } : null;
   const label = v.isOpen ? (mine ? "Ver ou editar minha cartela" : "Montar cartela") : v.event.status === "settled" ? "Ver resultado" : "Ver bolão";
   return (
-    <Link href={`/evento/${v.event.id}`} className="bolao-card" style={style}>
+    <Link href={`/evento/${v.event.id}`} className={`bolao-card${stamp ? " is-done" : ""}`} style={style}>
       <div className="bolao-main">
         <div className="row between">
           <span className="sport-tag">
@@ -76,6 +79,7 @@ export function BolaoCard({ v, mine }: { v: EventView; mine: boolean }) {
         <b className="num">{moneyShort(v.pool)}</b>
         <span className="small">{v.board.length} {v.board.length === 1 ? "cartela" : "cartelas"}</span>
         <span className={`bolao-cta${mine ? " mine" : ""}`}>{mine && v.isOpen ? "Você está dentro" : label}</span>
+        {stamp && <span className={`stamp stamp-${stamp.tone} stub-stamp`}>{stamp.text}</span>}
       </div>
     </Link>
   );

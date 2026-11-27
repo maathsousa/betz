@@ -256,21 +256,20 @@ export async function addCustomMarket(eventId: string, _: FormState, fd: FormDat
 
   const sides = s.sides.filter((x) => x.event_id === e.id);
   const fromSides = fd.get("from_sides") === "on";
-  let options: { label: string; key: string; odd: number | null }[];
-  if (fromSides) {
-    options = sides.map((x) => ({ label: x.label, key: x.id, odd: null }));
-  } else {
-    options = [];
-    for (const line of str(fd, "options").split(/\r?\n/)) {
-      const raw = line.trim();
-      if (!raw) continue;
-      // "Opção" ou "Opção; 2,5"
-      const m = raw.match(/^(.*?)\s*[;|]\s*(\d+(?:[.,]\d+)?)$/);
-      const name = (m ? m[1] : raw).trim().slice(0, 50);
-      const odd = m ? Math.round(Number(m[2].replace(",", "."))) : null;
-      if (odd != null && (!Number.isFinite(odd) || odd < 1 || odd > 999)) return { error: `Pontos inválidos em "${name}". Use de 1 a 999.` };
-      if (name) options.push({ label: name, key: `opt${options.length + 1}`, odd });
-    }
+  // competidores (se marcado) + as opções escritas à mão, que também servem de "a mais"
+  const options: { label: string; key: string; odd: number | null }[] = fromSides
+    ? sides.map((x) => ({ label: x.label, key: x.id, odd: null }))
+    : [];
+  let extra = 0;
+  for (const line of str(fd, "options").split(/\r?\n/)) {
+    const raw = line.trim();
+    if (!raw) continue;
+    // "Opção" ou "Opção; 25"
+    const m = raw.match(/^(.*?)\s*[;|]\s*(\d+(?:[.,]\d+)?)$/);
+    const name = (m ? m[1] : raw).trim().slice(0, 50);
+    const odd = m ? Math.round(Number(m[2].replace(",", "."))) : null;
+    if (odd != null && (!Number.isFinite(odd) || odd < 1 || odd > 999)) return { error: `Pontos inválidos em "${name}". Use de 1 a 999.` };
+    if (name) options.push({ label: name, key: `opt${++extra}`, odd });
   }
   if (options.length < 2) return { error: "Coloque pelo menos 2 opções, uma por linha." };
   if (options.length > 20) return { error: "No máximo 20 opções por mercado." };
@@ -291,7 +290,7 @@ export async function addCustomMarket(eventId: string, _: FormState, fd: FormDat
     }),
   );
   done();
-  return { ok: `Mercado "${label}" criado.` };
+  return { ok: `Pergunta "${label}" criada.` };
 }
 
 /** Pergunta pronta de corrida: top 5, lanterna ou duelo entre duas pessoas. */

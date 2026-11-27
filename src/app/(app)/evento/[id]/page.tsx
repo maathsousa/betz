@@ -26,7 +26,10 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const markets = v.markets.map((m) => ({
     id: m.id,
     label: m.label,
-    options: m.selections.map((o) => ({ id: o.id, label: o.label, points: pointsOf(s, o.id, o.odd), outcome: o.outcome })),
+    // do menor para o maior: favorito primeiro, zebra no fim
+    options: m.selections
+      .map((o) => ({ id: o.id, label: o.label, points: pointsOf(s, o.id, o.odd), outcome: o.outcome }))
+      .sort((a, b) => a.points - b.points),
   }));
 
   return (

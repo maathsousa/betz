@@ -256,21 +256,25 @@ export function CustomMarketForm({
           <input type="checkbox" name="from_sides" checked={fromSides} onChange={(e) => setFromSides(e.target.checked)} />
           Usar os {competitors.length} competidores do jogo como opções
         </label>
-        {!fromSides && (
-          <label className="field">
-            <span>Opções, uma por linha</span>
-            <textarea
-              className="input"
-              name="options"
-              rows={5}
-              value={options}
-              onChange={(e) => setOptions(e.target.value)}
-              placeholder={"Abaixo de 5:00/km; 35\nEntre 5:00 e 5:30/km\nAcima de 5:30/km"}
-            />
-            <small>Para definir os pontos, escreva depois de ponto e vírgula: "Opção; 35". Sem pontos, todas valem o mesmo, e quanto mais opções, mais vale cada uma.</small>
-          </label>
+        {fromSides && (
+          <p className="small muted" style={{ margin: 0 }}>
+            Cada competidor começa valendo os mesmos pontos que tem na pergunta de vencedor. Dá para editar depois.
+          </p>
         )}
-        {fromSides && <p className="small muted" style={{ margin: 0 }}>Cada competidor começa valendo os mesmos pontos que tem na pergunta de vencedor. Dá para editar depois.</p>}
+        <label className="field">
+          <span>{fromSides ? "Opções a mais, além dos competidores (opcional)" : "Opções, uma por linha"}</span>
+          <textarea
+            className="input"
+            name="options"
+            rows={fromSides ? 3 : 5}
+            value={options}
+            onChange={(e) => setOptions(e.target.value)}
+            placeholder={fromSides ? "Ninguém\nEmpate; 40" : "Abaixo de 5:00/km; 35\nEntre 5:00 e 5:30/km\nAcima de 5:30/km"}
+          />
+          <small>
+            Uma por linha. Para definir os pontos, escreva depois de ponto e vírgula: "Opção; 35". Sem pontos, a opção vale o mesmo que uma escolha ao acaso.
+          </small>
+        </label>
         <Msg state={state} />
         <div>
           <button className="btn btn-sm" disabled={pending}>{pending ? "Criando…" : "Criar pergunta"}</button>

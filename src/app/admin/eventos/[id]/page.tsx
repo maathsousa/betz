@@ -92,7 +92,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               id: m.id,
               label: m.label,
               used: m.selections.some((x) => betOn.has(x.id)),
-              selections: m.selections.map(({ id, label, odd }) => ({ id, label, odd, used: betOn.has(id) })),
+              selections: [...m.selections].sort((x, y) => x.odd - y.odd).map(({ id, label, odd }) => ({ id, label, odd, used: betOn.has(id) })),
             }))}
           />
           {!finished && (

@@ -480,6 +480,10 @@ p { margin: 0; }
 .bolao-stub .small { color: var(--ink-soft); font-weight: 600; }
 .bolao-stub b { font-family: var(--font-display); font-weight: 900; font-size: 32px; line-height: 1; white-space: nowrap; }
 .bolao-cta { margin-top: 10px; padding: 6px 8px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.25; }
+/* carimbo do canhoto: cancelado ou pago */
+.stub-stamp { left: 50%; top: 46%; bottom: auto; font-size: 22px; padding: 3px 9px; border-width: 3px; transform: translate(-50%, -50%) rotate(-14deg); transform-origin: center; animation: none; }
+.stub-stamp.stamp-miss { font-size: 20px; }
+.bolao-card.is-done .bolao-stub > :not(.stamp) { opacity: 0.55; }
 .bolao-cta.mine { background: var(--marker); color: var(--on-lime); }
 @media (max-width: 420px) { .bolao-card { grid-template-columns: minmax(0, 1fr) 118px; } .bolao-stub b { font-size: 26px; } }
 
