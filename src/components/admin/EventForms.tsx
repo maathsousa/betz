@@ -155,7 +155,7 @@ export function CustomMarketForm({ eventId, competitors }: { eventId: string; co
             rows={5}
             placeholder={"Abaixo de 5:00/km; 35\nEntre 5:00 e 5:30/km\nAcima de 5:30/km"}
           />
-          <small>Para definir os pontos, escreva depois de ponto e vírgula: "Opção; 35". Sem pontos, todas valem o mesmo (10 x número de opções).</small>
+          <small>Para definir os pontos, escreva depois de ponto e vírgula: "Opção; 35". Sem pontos, todas valem o mesmo, e quanto mais opções, mais vale cada uma.</small>
         </label>
       )}
       {fromSides && <p className="small muted" style={{ margin: 0 }}>Cada competidor começa valendo os mesmos pontos que tem na pergunta de vencedor. Dá para editar depois.</p>}

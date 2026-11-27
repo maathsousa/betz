@@ -288,12 +288,14 @@ export function outcomeFor(
 export type Outcome = "won" | "lost" | "void" | null;
 
 /**
- * Pontos de um palpite: 10 dividido pela chance de acontecer (sem margem).
- * Favorito com 55% vale 18; zebra com 5% vale 200. Fica entre 10 e 300.
+ * Pontos de um palpite, a partir da chance de acontecer (que vem do overall).
+ * 10 dividido pela raiz da chance: a zebra vale mais, mas sem decidir o bolão sozinha.
+ * Favorito com 90% vale 11; meio a meio vale 14; zebra com 10% vale 32; com 2%, 71.
+ * Fica entre 10 e 75.
  */
 export function toPoints(p: number) {
-  if (!(p > 0)) return 300;
-  return Math.max(10, Math.min(300, Math.round(10 / p)));
+  if (!(p > 0)) return 75;
+  return Math.max(10, Math.min(75, Math.round(10 / Math.sqrt(p))));
 }
 
 /** Converte as odds justas do motor (margem 1) em pontos. */

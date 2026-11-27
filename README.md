@@ -20,7 +20,7 @@ O pote é a soma das entradas. Quem faz mais pontos ganha:
 | 2º lugar | 15% do pote |
 | Último lugar (lanterna) | 5% do pote, prêmio de consolação |
 
-- **Pontos:** cada palpite certo soma os pontos daquela opção. Errar não tira ponto. Pontos = 10 ÷ chance de acontecer (entre 10 e 300).
+- **Pontos:** cada palpite certo soma os pontos daquela opção. Errar não tira ponto. Os pontos saem do overall de quem joga: quanto menor a chance de acontecer, mais vale. Fica entre 10 e 75, então a zebra vale mais, mas não decide o bolão sozinha. Ex.: overall 80 x 60, o favorito vale 11 e a zebra 27.
 - **Empate:** quem empata ocupa as posições juntos e divide a soma dos prêmios delas. Ex.: dois empatados em 1º dividem 80% + 15%.
 - **1º e 2º só para quem pontuou.** Se o 2º colocado fez 0 ponto, os 15% vão para o 1º.
 - **Ninguém pontuou** ou só uma pessoa entrou: a entrada volta para todos.
