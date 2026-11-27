@@ -260,6 +260,14 @@ export function outcomeFor(
       case "winner": return win(o[0] === sel.key);
       case "podium": { const i = o.indexOf(sel.key); return win(i >= 0 && i < 3); }
       case "forecast": return win(`${o[0]}>${o[1]}` === sel.key);
+      case "top5": { const i = o.indexOf(sel.key); return win(i >= 0 && i < 5); }
+      case "last": return win(o[o.length - 1] === sel.key);
+      case "duel": {
+        // quem chega na frente entre os dois; quem não aparece na ordem conta como atrás
+        const pos = (k: string) => (o.includes(k) ? o.indexOf(k) : Infinity);
+        const best = Math.min(...allKeys.map(pos));
+        return win(pos(sel.key) === best);
+      }
       default: return "lost";
     }
   }
@@ -371,4 +379,61 @@ export function bolaoSplit(entries: BolaoEntry[]): Map<string, BolaoResult> {
   if (rest > 0) payouts[0].v = Math.round((payouts[0].v + rest) * 100) / 100;
   for (const p of payouts) out.set(p.e.id, { status: p.v > 0 ? "won" : "lost", payout: p.v, pos: p.pos, place: p.place });
   return out;
+}
+
+/* ------------------------- perguntas prontas de corrida ------------------------- */
+
+/**
+ * Simula a chegada várias vezes (força de cada um vem do overall) e conta quantas vezes
+ * cada competidor termina no top 5 e em último.
+ */
+function simulateRace(sides: SideIn[]) {
+  const s = sides.map((x) => Math.pow(10, x.ovr / 25));
+  const top5 = new Array(sides.length).fill(0);
+  const last = new Array(sides.length).fill(0);
+  const rand = rng(sides.length * 104729 + Math.round(s.reduce((a, b) => a + b, 0)));
+  const N = 20000;
+  for (let n = 0; n < N; n++) {
+    const pool = s.map((w, i) => ({ w, i }));
+    let pos = 0;
+    while (pool.length) {
+      const sum = pool.reduce((a, b) => a + b.w, 0);
+      let r = rand() * sum;
+      let idx = 0;
+      while (r > pool[idx].w && idx < pool.length - 1) r -= pool[idx++].w;
+      const pick = pool.splice(idx, 1)[0];
+      if (pos < 5) top5[pick.i]++;
+      if (!pool.length) last[pick.i]++;
+      pos++;
+    }
+  }
+  return { top5: top5.map((x) => x / N), last: last.map((x) => x / N) };
+}
+
+export type RaceTemplate = "top5" | "last" | "duel";
+
+/** Monta uma pergunta pronta de corrida, com os pontos já calculados pelo overall. */
+export function raceMarket(kind: RaceTemplate, sides: SideIn[], pair?: [string, string]) {
+  if (kind === "duel") {
+    const [a, b] = (pair ?? []).map((id) => sides.find((x) => x.id === id));
+    if (!a || !b || a.id === b.id) return null;
+    // chance de A chegar antes de B, na mesma conta da corrida inteira
+    const sa = Math.pow(10, a.ovr / 25);
+    const sb = Math.pow(10, b.ovr / 25);
+    const pa = sa / (sa + sb);
+    return {
+      kind, label: `Duelo: ${a.label} x ${b.label}, quem chega na frente?`,
+      selections: [
+        { label: a.label, key: a.id, points: toPoints(pa) },
+        { label: b.label, key: b.id, points: toPoints(1 - pa) },
+      ],
+    };
+  }
+  const sim = simulateRace(sides);
+  const p = kind === "top5" ? sim.top5 : sim.last;
+  return {
+    kind,
+    label: kind === "top5" ? "Termina no top 5" : "Lanterna: quem chega por último",
+    selections: sides.map((x, i) => ({ label: x.label, key: x.id, points: toPoints(p[i]) })),
+  };
 }

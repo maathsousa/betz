@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ConfirmButton, CustomMarketForm, EventInfoForm, OddsEditor, SettleForm } from "@/components/admin/EventForms";
 import { Fighters, StatusTag, scoreText } from "@/components/Matchup";
 import { SportIcon } from "@/components/Icons";
-import { cancel, deleteCustomMarket, deleteEvent, publishEvent, regenerateOdds, unpublishEvent } from "../../actions";
+import { cancel, deleteEvent, publishEvent, regenerateOdds, unpublishEvent } from "../../actions";
 import { eventView, snapshot } from "@/lib/data";
 import { isoToBrInput, money } from "@/lib/format";
 import { PotBoard } from "@/components/Bolao";
@@ -88,33 +88,34 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <OddsEditor
             eventId={e.id}
             locked={finished}
-            markets={v.markets.map((m) => ({ id: m.id, label: m.label, selections: m.selections.map(({ id, label, base_odd, odd }) => ({ id, label, base_odd, odd })) }))}
+            markets={v.markets.map((m) => ({
+              id: m.id,
+              label: m.label,
+              used: m.selections.some((x) => betOn.has(x.id)),
+              selections: m.selections.map(({ id, label, odd }) => ({ id, label, odd, used: betOn.has(id) })),
+            }))}
           />
+          {!finished && (
+            <p className="small muted" style={{ marginTop: 12 }}>
+              Pergunta ou opção que alguém já marcou não pode sair da cartela.
+            </p>
+          )}
         </section>
 
         <div className="stack">
           {!finished && (
             <section className="panel cut">
-              <h2>Perguntas extras</h2>
+              <h2>{sport.format === "multi" ? "Perguntas de corrida" : "Perguntas extras"}</h2>
               <p className="small muted" style={{ marginTop: -6, marginBottom: 14 }}>
-                Crie perguntas próprias para a cartela, como melhor pace, quem faz mais pontos ou quem chega por último.
+                {sport.format === "multi"
+                  ? "Adicione perguntas prontas ou crie as suas. Elas entram na cartela de todo mundo."
+                  : "Crie perguntas próprias para a cartela, como quem faz mais pontos ou quem saca melhor."}
               </p>
-              {custom.length > 0 && (
-                <div className="stack" style={{ gap: 8, marginBottom: 16 }}>
-                  {custom.map((m) => (
-                    <div className="row between" key={m.id} style={{ background: "var(--bg)", padding: "10px 12px" }}>
-                      <span>
-                        <b>{m.label}</b>
-                        <span className="small muted"> {m.selections.length} opções</span>
-                      </span>
-                      {!m.selections.some((x) => betOn.has(x.id)) && (
-                        <ConfirmButton action={deleteCustomMarket.bind(null, m.id)} label="Excluir" confirm={`Excluir o mercado "${m.label}"?`} />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-              <CustomMarketForm eventId={e.id} competitors={v.sides.length} />
+              <CustomMarketForm
+                eventId={e.id}
+                competitors={v.sides.map((x) => ({ id: x.id, label: x.label }))}
+                race={sport.format === "multi"}
+              />
             </section>
           )}
 

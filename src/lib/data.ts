@@ -294,7 +294,8 @@ export async function generateMarkets(eventId: string) {
   // margem 1: odd justa, que vira ponto
   const built = buildMarkets(sides, sport.format, sport.scoring, params, 1);
   // mercados criados pelo admin ficam; os automáticos são refeitos
-  const old = s.markets.filter((m) => m.event_id === e.id && m.kind !== "custom").map((m) => m.id);
+  const BASE = ["winner", "exact", "total", "decider", "podium", "forecast"];
+  const old = s.markets.filter((m) => m.event_id === e.id && BASE.includes(m.kind)).map((m) => m.id);
   if (old.length) {
     await db().remove("selections", { market_id: old });
     await db().remove("markets", { id: old });

@@ -7,6 +7,8 @@ O bolão de brincadeira da Netz. Valores em R$ fictício, sem dinheiro real.
 - Para entrar no bolão, a pessoa paga a entrada (valor fixo, definido em **Configurações**) e preenche a **cartela**: um palpite por pergunta (vencedor, pódio, placar, perguntas criadas pelo admin…). Dá para editar ou sair até as cartelas fecharem.
 - Os pontos de cada palpite saem do overall de quem joga: favorito vale pouco, zebra vale muito. O admin pode editar.
 - Os palpites dos outros ficam escondidos até as cartelas fecharem.
+- Em corrida, o admin adiciona perguntas prontas: **Top 5**, **Lanterna** e **Duelo** (quem chega na frente entre duas pessoas), com pontos pelo overall e resultado automático pela ordem de chegada. Também há modelos de tempo e diversão (tempo do vencedor, pace, faixa de tempo, vai caminhar, sprint final, fantasia, chefe x equipe), que o admin decide ao finalizar.
+- O admin pode tirar qualquer pergunta ou opção da cartela enquanto ninguém tiver marcado.
 - O admin lança o resultado, o sistema soma os pontos, divide o pote e ajusta o overall de quem jogou.
 - Há dois rankings: apostadores (lucro) e atletas (overall geral ou por esporte).
 

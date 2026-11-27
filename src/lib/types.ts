@@ -90,7 +90,7 @@ export interface Side {
   position: number;
 }
 
-export type MarketKind = "winner" | "exact" | "total" | "decider" | "podium" | "forecast" | "custom";
+export type MarketKind = "winner" | "exact" | "total" | "decider" | "podium" | "forecast" | "top5" | "last" | "duel" | "custom";
 
 export interface Market {
   id: string;

@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import { db, uid } from "@/lib/db";
 import { getSession, hashPassword, nameKey } from "@/lib/auth";
-import { cancelEvent, generateMarkets, ovrOf, settleEvent, snapshot } from "@/lib/data";
-import { toPoints } from "@/lib/odds";
+import { cancelEvent, generateMarkets, ovrOf, settleEvent, sideOvr, snapshot } from "@/lib/data";
+import { raceMarket, toPoints, type RaceTemplate } from "@/lib/odds";
 import { brInputToIso } from "@/lib/format";
 import { ICONS } from "@/lib/defaults";
 import type { AttrKey, EventResult, Format, Scoring, UserSport } from "@/lib/types";
@@ -251,7 +251,7 @@ export async function addCustomMarket(eventId: string, _: FormState, fd: FormDat
   const s = await snapshot();
   const e = s.events.find((x) => x.id === eventId);
   if (!e || e.status === "settled" || e.status === "cancelled") return { error: "Este jogo já terminou." };
-  const label = str(fd, "label").slice(0, 60);
+  const label = str(fd, "label").slice(0, 80);
   if (label.length < 3) return { error: "Escreva a pergunta do mercado. Ex.: Quem faz o melhor pace?" };
 
   const sides = s.sides.filter((x) => x.event_id === e.id);
@@ -294,15 +294,59 @@ export async function addCustomMarket(eventId: string, _: FormState, fd: FormDat
   return { ok: `Mercado "${label}" criado.` };
 }
 
+/** Pergunta pronta de corrida: top 5, lanterna ou duelo entre duas pessoas. */
+export async function addRaceMarket(eventId: string, kind: RaceTemplate, pair?: [string, string]): Promise<ActionError> {
+  await admin();
+  const s = await snapshot();
+  const e = s.events.find((x) => x.id === eventId);
+  if (!e || e.status === "settled" || e.status === "cancelled") return { error: "Este bolão já terminou." };
+  const sport = s.sports.find((x) => x.id === e.sport_id)!;
+  const sides = s.sides.filter((x) => x.event_id === e.id).map((x) => ({ id: x.id, label: x.label, ovr: sideOvr(s, x, sport) }));
+  if (sides.length < 3) return { error: "Precisa de pelo menos 3 competidores." };
+  if (kind === "top5" && sides.length < 7) return { error: "Top 5 só faz sentido com 7 competidores ou mais." };
+  const existing = s.markets.filter((m) => m.event_id === e.id);
+  if (kind !== "duel" && existing.some((m) => m.kind === kind)) return { error: "Essa pergunta já está na cartela." };
+  const built = raceMarket(kind, sides, pair);
+  if (!built) return { error: "Escolha duas pessoas diferentes para o duelo." };
+  if (existing.some((m) => m.label === built.label)) return { error: "Esse duelo já está na cartela." };
+  const mid = uid();
+  await db().insert("markets", { id: mid, event_id: e.id, kind, label: built.label, line: null, sort: existing.length + 10 });
+  await db().insert(
+    "selections",
+    built.selections.map((o, i) => ({
+      id: uid(), market_id: mid, event_id: e.id, label: o.label, key: o.key, base_odd: o.points, odd: o.points, outcome: null, sort: i,
+    })),
+  );
+  done();
+}
+
+/** Tira uma pergunta da cartela (qualquer uma), desde que ninguém tenha palpitado nela. */
 export async function deleteCustomMarket(marketId: string): Promise<ActionError> {
   await admin();
   const s = await snapshot();
-  const m = s.markets.find((x) => x.id === marketId && x.kind === "custom");
+  const m = s.markets.find((x) => x.id === marketId);
   if (!m) return { error: "Pergunta não encontrada." };
   const sels = s.selections.filter((x) => x.market_id === m.id).map((x) => x.id);
   if (s.legs.some((l) => sels.includes(l.selection_id))) return { error: "Já tem palpite nesta pergunta." };
+  const e = s.events.find((x) => x.id === m.event_id);
+  if (e && (e.status === "settled" || e.status === "cancelled")) return { error: "Este bolão já terminou." };
   await db().remove("selections", { market_id: m.id });
   await db().remove("markets", { id: m.id });
+  done();
+}
+
+/** Tira uma opção de uma pergunta. A pergunta precisa continuar com pelo menos 2 opções. */
+export async function deleteOption(selectionId: string): Promise<ActionError> {
+  await admin();
+  const s = await snapshot();
+  const sel = s.selections.find((x) => x.id === selectionId);
+  if (!sel) return { error: "Opção não encontrada." };
+  const e = s.events.find((x) => x.id === sel.event_id);
+  if (e && (e.status === "settled" || e.status === "cancelled")) return { error: "Este bolão já terminou." };
+  if (s.legs.some((l) => l.selection_id === sel.id)) return { error: "Alguém já marcou essa opção." };
+  if (s.selections.filter((x) => x.market_id === sel.market_id).length <= 2)
+    return { error: "A pergunta precisa de pelo menos 2 opções. Exclua a pergunta inteira." };
+  await db().remove("selections", { id: sel.id });
   done();
 }
 
