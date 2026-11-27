@@ -78,8 +78,11 @@ export function BolaoCard({ v, mine }: { v: EventView; mine: boolean }) {
         <span className="small">Pote</span>
         <b className="num">{moneyShort(v.pool)}</b>
         <span className="small">{v.board.length} {v.board.length === 1 ? "cartela" : "cartelas"}</span>
-        <span className={`bolao-cta${mine ? " mine" : ""}`}>{mine && v.isOpen ? "Você está dentro" : label}</span>
-        {stamp && <span className={`stamp stamp-${stamp.tone} stub-stamp`}>{stamp.text}</span>}
+        {stamp ? (
+          <span className={`stub-stamp stamp-${stamp.tone}`}>{stamp.text}</span>
+        ) : (
+          <span className={`bolao-cta${mine ? " mine" : ""}`}>{mine && v.isOpen ? "Você está dentro" : label}</span>
+        )}
       </div>
     </Link>
   );
