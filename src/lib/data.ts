@@ -15,11 +15,11 @@ export type LiteUser = Omit<PublicUser, "photo">;
 
 const seedState = globalThis as unknown as { __betzSeed2?: Promise<void> };
 
-/** Cria esportes novos do padrão (ex.: Academia) em bancos que já existiam. */
+/** Cria esportes novos do padrão (ex.: Academia, Xadrez, Natação, Ciclismo) em bancos que já existiam. */
 async function addLateSports() {
   const existing = await db().list<Sport>("sports");
   const missing = DEFAULT_SPORTS.filter((x) => LATE_SPORTS.includes(x.icon) && !existing.some((e) => e.icon === x.icon));
-  if (missing.length) await db().insert("sports", missing.map((x) => ({ ...x, id: uid(), sort: existing.length + 1 })));
+  if (missing.length) await db().insert("sports", missing.map((x, i) => ({ ...x, id: uid(), sort: existing.length + 1 + i })));
 }
 
 export function ensureSeeded() {

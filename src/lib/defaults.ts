@@ -31,10 +31,22 @@ export const DEFAULT_SPORTS: SeedSport[] = [
     name: "Academia", icon: "academia", color: "#14B8A6", format: "multi", scoring: "none",
     params: {}, weights: { FOR: 5, RES: 3, VEL: 1, TEC: 1, EXP: 2 }, active: true, sort: 7,
   },
+  {
+    name: "Xadrez", icon: "xadrez", color: "#A3A3A3", format: "duel_draw", scoring: "none",
+    params: {}, weights: { TEC: 5, EXP: 4, REF: 1 }, active: true, sort: 8,
+  },
+  {
+    name: "Natação", icon: "natacao", color: "#3B82F6", format: "multi", scoring: "none",
+    params: {}, weights: { RES: 5, VEL: 3, FOR: 2, TEC: 3, EXP: 2 }, active: true, sort: 9,
+  },
+  {
+    name: "Ciclismo", icon: "bike", color: "#EAB308", format: "multi", scoring: "none",
+    params: {}, weights: { RES: 5, VEL: 3, FOR: 3, TEC: 1, EXP: 2 }, active: true, sort: 10,
+  },
 ];
 
 /** Esportes que entraram depois do primeiro seed: criados uma vez em bancos antigos. */
-export const LATE_SPORTS = ["academia"];
+export const LATE_SPORTS = ["academia", "xadrez", "natacao", "bike"];
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 1,
